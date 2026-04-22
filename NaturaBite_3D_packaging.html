@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NaturaBite — 3D Упаковка</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a1a2e; font-family: sans-serif; color: #eee; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+  h1 { font-size: 22px; font-weight: 500; padding: 18px 0 4px; letter-spacing: 1px; color: #F0A500; }
+  .hint { font-size: 13px; color: #aaa; padding-bottom: 10px; }
+  canvas { display: block; cursor: grab; border-radius: 12px; }
+  canvas:active { cursor: grabbing; }
+  .btns { display: flex; gap: 10px; padding: 14px 0; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: transparent; border: 1px solid #F0A500; color: #F0A500;
+    padding: 8px 18px; border-radius: 8px; font-size: 14px; cursor: pointer;
+    transition: background 0.2s;
+  }
+  button:hover { background: rgba(240,165,0,0.15); }
+  .info { font-size: 12px; color: #777; padding-bottom: 20px; }
+</style>
+</head>
+<body>
+<h1>NaturaBite — 3D Упаковка</h1>
+<div class="hint">Перетягніть для обертання · Колесо миші — масштаб</div>
+<canvas id="pkg"></canvas>
+<div class="btns">
+  <button onclick="snapTo(0,0)">Фасад</button>
+  <button onclick="snapTo(0,3.14159)">Зворот</button>
+  <button onclick="snapTo(0,1.5708)">Бічна</button>
+  <button onclick="toggleAuto()">⟳ Авто-обертання</button>
+</div>
+<div class="info">Створено за допомогою Claude · Three.js r128</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.lineTo(x+w-r,y);g.quadraticCurveTo(x+w,y,x+w,y+r);g.lineTo(x+w,y+h-r);g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);g.lineTo(x+r,y+h);g.quadraticCurveTo(x,y+h,x,y+h-r);g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);g.closePath();g.fill();}
+
+function wt(g,text,x,y,mw,lh){const words=text.split(' ');let line='';for(const word of words){const t=line?line+' '+word:word;if(g.measureText(t).width>mw&&line){g.fillText(line,x,y);line=word;y+=lh;}else line=t;}if(line)g.fillText(line,x,y);return y;}
+
+function barcode(g,cx,y,w,h,code){
+  g.fillStyle='#fff';g.fillRect(cx-w/2-6,y-4,w+12,h+24);
+  const enc=[[3,2,1,1],[2,2,2,1],[2,1,2,2],[1,4,1,1],[1,1,3,2],[1,2,3,1],[1,1,1,4],[1,3,1,2],[1,2,1,3],[3,1,1,2]];
+  const bars=[1,0,1];
+  code.split('').forEach(d=>{const e=enc[+d%10];let b=1;e.forEach(n=>{for(let i=0;i<n;i++)bars.push(b);b=b?0:1;});});
+  bars.push(1,0,1);
+  const bw=w/bars.length;
+  bars.forEach((b,i)=>{g.fillStyle=b?'#000':'#fff';g.fillRect(cx-w/2+i*bw,y,Math.max(bw,0.5),h);});
+  g.fillStyle='#000';g.font='12px monospace';g.textAlign='center';
+  g.fillText(code,cx,y+h+17);
+}
+
+function mkFront(){
+  const c=document.createElement('canvas');c.width=512;c.height=910;
+  const g=c.getContext('2d');
+  g.fillStyle='#F0A500';g.fillRect(0,0,512,910);
+  g.fillStyle='#A86800';g.fillRect(0,0,512,75);
+  g.fillStyle='#fff';g.font='bold 48px sans-serif';g.textAlign='center';
+  g.fillText('NaturaBite',256,52);
+  g.fillStyle='#C87C00';
+  g.beginPath();g.moveTo(0,75);
+  for(let x=0;x<=512;x+=64)g.quadraticCurveTo(x+32,96,x+64,75);
+  g.lineTo(512,135);g.lineTo(0,135);g.closePath();g.fill();
+  g.fillStyle='#FFF5D0';
+  g.beginPath();g.ellipse(256,326,135,86,0,0,Math.PI*2);g.fill();
+  g.fillStyle='#E8C060';
+  g.beginPath();g.ellipse(256,310,115,62,0,0,Math.PI);g.fill();
+  const oats=[[218,290,0.3],[272,275,1.1],[245,268,-0.2],[292,292,0.8],[206,300,-0.5],[262,257,0.6]];
+  g.fillStyle='#C08020';
+  oats.forEach(([ox,oy,a])=>{g.save();g.translate(ox,oy);g.rotate(a);g.beginPath();g.ellipse(0,0,14,7,0,0,Math.PI*2);g.fill();g.restore();});
+  g.strokeStyle='#A86800';g.lineWidth=3;g.lineCap='round';
+  [-38,0,38].forEach(dx=>{g.beginPath();g.moveTo(256+dx,234);g.quadraticCurveTo(256+dx+12,212,256+dx,193);g.stroke();});
+  g.fillStyle='#3D1F00';g.font='bold 54px sans-serif';g.textAlign='center';
+  g.fillText('Вівсяні',256,434);g.fillText('пластівці',256,496);
+  g.fillStyle='#6B3D00';g.font='27px sans-serif';
+  g.fillText('з медом та горіхами',256,536);
+  g.fillStyle='#2E7D32';rr(g,50,562,180,46,8);
+  g.fillStyle='#1565C0';rr(g,280,562,180,46,8);
+  g.fillStyle='#fff';g.font='bold 20px sans-serif';g.textAlign='center';
+  g.fillText('БЕЗ ГМО',140,591);g.fillText('ОРГАНІК',370,591);
+  [['#A86800',90,'ЕКО','СЕРТ.'],['#0A5C36',256,'100%','НАТУР.'],['#1565C0',422,'ВЕГАН','ПРОД.']].forEach(([col,cx,l1,l2])=>{
+    g.fillStyle=col;g.beginPath();g.arc(cx,662,38,0,Math.PI*2);g.fill();
+    g.fillStyle='#fff';g.font='bold 14px sans-serif';g.textAlign='center';
+    g.fillText(l1,cx,655);g.font='11px sans-serif';g.fillText(l2,cx,671);
+  });
+  g.fillStyle='#A86800';g.fillRect(0,860,512,50);
+  g.fillStyle='#fff';g.font='bold 32px sans-serif';g.textAlign='center';
+  g.fillText('Нетто: 500 г',256,893);
+  return new THREE.CanvasTexture(c);
+}
+
+function mkBack(){
+  const c=document.createElement('canvas');c.width=512;c.height=910;
+  const g=c.getContext('2d');
+  g.scale(-1,1);g.translate(-512,0);
+  g.fillStyle='#FFFCF0';g.fillRect(0,0,512,910);
+  g.fillStyle='#A86800';g.fillRect(0,0,512,56);
+  g.fillStyle='#fff';g.font='bold 24px sans-serif';g.textAlign='center';
+  g.fillText('ХАРЧОВА ЦІННІСТЬ / 100 г',256,36);
+  const rows=[
+    ['Енергетична цінність','380 ккал / 1590 кДж',true],
+    ['Жири','7,2 г',false],
+    ['   із них насичені','1,4 г',false],
+    ['Вуглеводи','62,8 г',true],
+    ['   із них цукри','12,3 г',false],
+    ['Харчові волокна','8,4 г',false],
+    ['Білки','13,1 г',true],
+    ['Сіль','0,01 г',false],
+  ];
+  let y=60;
+  rows.forEach((r,i)=>{
+    g.fillStyle=r[2]?'#FFF0C0':(i%2?'#FFFCF0':'#F8F4E4');
+    g.fillRect(0,y,512,40);
+    g.strokeStyle='#DDD0A0';g.lineWidth=0.5;g.strokeRect(0,y,512,40);
+    g.fillStyle='#111';g.font=r[2]?'bold 17px sans-serif':'16px sans-serif';g.textAlign='left';
+    g.fillText(r[0].trimStart(),r[0].startsWith(' ')?28:10,y+27);
+    g.font='bold 17px sans-serif';g.textAlign='right';g.fillText(r[1],500,y+27);
+    y+=40;
+  });
+  y+=10;
+  g.fillStyle='#A86800';g.fillRect(0,y,512,34);
+  g.fillStyle='#fff';g.font='bold 15px sans-serif';g.textAlign='center';
+  g.fillText('ВІТАМІНИ ТА МІНЕРАЛИ — % від добової норми',256,y+23);
+  y+=42;
+  const vits=[['Вітамін B1','35%'],['Вітамін B2','25%'],['Вітамін B6','30%'],['Залізо','40%'],['Магній','20%'],['Цинк','15%']];
+  vits.forEach((v,i)=>{
+    const col=i%2,row=Math.floor(i/2);
+    const vx=col?264:6,vy=y+row*42;
+    g.fillStyle='#FFF0C0';g.fillRect(vx,vy,240,36);
+    g.strokeStyle='#DDD0A0';g.lineWidth=0.5;g.strokeRect(vx,vy,240,36);
+    g.fillStyle='#444';g.font='15px sans-serif';g.textAlign='left';g.fillText(v[0],vx+8,vy+24);
+    g.fillStyle='#A86800';g.font='bold 17px sans-serif';g.textAlign='right';g.fillText(v[1],vx+232,vy+24);
+  });
+  y+=138;
+  g.fillStyle='#222';g.font='bold 18px sans-serif';g.textAlign='left';
+  g.fillText('СКЛАД:',10,y);y+=24;
+  g.fillStyle='#444';g.font='14px sans-serif';
+  y=wt(g,'Вівсяні пластівці (71%), мед квітковий (15%), горіхи лісові (8%), сушені ягоди (4%), морська сіль (2%). Може містити сліди арахісу та глютену.',10,y,490,20)+26;
+  g.fillStyle='#0A5C36';g.font='bold 17px sans-serif';
+  g.fillText('Умови зберігання:',10,y);y+=22;
+  g.fillStyle='#333';g.font='14px sans-serif';
+  g.fillText('Суха кімната, t° ≤ +25°C, вологість ≤ 70%',10,y);y+=20;
+  g.fillText('Термін придатності: 18 місяців від дати виготовлення',10,y);y+=20;
+  g.fillStyle='#666';g.font='13px sans-serif';
+  g.fillText('Дата виготовлення та партія — дивись на дні упаковки',10,y);y+=36;
+  barcode(g,256,y,200,65,'4820012340567');
+  y+=100;
+  g.fillStyle='#666';g.font='13px sans-serif';g.textAlign='center';
+  g.fillText('ТОВ "НатурабайтФудз" | вул. Харчова 15, м. Київ, 03124',256,y);y+=20;
+  g.fillText('www.naturabite.ua  |  +38 044 123 45 67',256,y);
+  return new THREE.CanvasTexture(c);
+}
+
+function mkSide(mirror){
+  const c=document.createElement('canvas');c.width=256;c.height=910;
+  const g=c.getContext('2d');
+  if(mirror){g.scale(-1,1);g.translate(-256,0);}
+  g.fillStyle='#C07800';g.fillRect(0,0,256,910);
+  g.fillStyle='#E89E00';g.fillRect(8,8,240,894);
+  g.fillStyle='rgba(0,0,0,0.06)';
+  for(let i=-910;i<256;i+=40){g.beginPath();g.moveTo(i,0);g.lineTo(i+910,910);g.lineTo(i+930,910);g.lineTo(i+20,0);g.closePath();g.fill();}
+  g.save();g.translate(128,455);g.rotate(-Math.PI/2);
+  g.fillStyle='#3D1F00';g.font='bold 36px sans-serif';g.textAlign='center';
+  g.fillText('NaturaBite',0,-52);
+  g.fillStyle='#5A2E00';g.font='22px sans-serif';
+  g.fillText('Вівсяні пластівці з медом та горіхами',0,-8);
+  g.fillStyle='#4A2800';g.font='18px sans-serif';
+  g.fillText('Нетто 500 г  |  naturabite.ua',0,32);
+  g.restore();
+  return new THREE.CanvasTexture(c);
+}
+
+function mkTop(){
+  const c=document.createElement('canvas');c.width=512;c.height=242;
+  const g=c.getContext('2d');
+  g.fillStyle='#C07800';g.fillRect(0,0,512,242);
+  g.fillStyle='#E89E00';g.fillRect(8,8,496,226);
+  g.fillStyle='#3D1F00';g.font='bold 38px sans-serif';g.textAlign='center';
+  g.fillText('NaturaBite',256,100);
+  g.fillStyle='#5A2E00';g.font='20px sans-serif';
+  g.fillText("Натуральні продукти з любов'ю",256,140);
+  return new THREE.CanvasTexture(c);
+}
+
+const canvas = document.getElementById('pkg');
+canvas.width = Math.min(window.innerWidth - 32, 900);
+canvas.height = Math.round(canvas.width * 0.65);
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(canvas.width, canvas.height);
+renderer.setClearColor(0x1a1a2e, 1);
+
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(42, canvas.width/canvas.height, 0.1, 50);
+cam.position.set(0,0,5.8);
+
+const mats = [
+  new THREE.MeshBasicMaterial({map:mkSide(false)}),
+  new THREE.MeshBasicMaterial({map:mkSide(true)}),
+  new THREE.MeshBasicMaterial({map:mkTop()}),
+  new THREE.MeshBasicMaterial({map:mkTop()}),
+  new THREE.MeshBasicMaterial({map:mkFront()}),
+  new THREE.MeshBasicMaterial({map:mkBack()}),
+];
+
+const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.8,3.2,0.85), mats);
+scene.add(mesh);
+
+let rx=0.15,ry=0.45,tx=0.15,ty=0.45;
+let drag=false,px=0,py=0,auto=true;
+
+window.snapTo=(x,y)=>{tx=x;ty=y;auto=false;};
+window.toggleAuto=()=>auto=!auto;
+
+canvas.addEventListener('mousedown',e=>{drag=true;auto=false;px=e.clientX;py=e.clientY;});
+canvas.addEventListener('mousemove',e=>{if(!drag)return;ty+=(e.clientX-px)*0.012;tx+=(e.clientY-py)*0.012;tx=Math.max(-1.2,Math.min(1.2,tx));px=e.clientX;py=e.clientY;});
+canvas.addEventListener('mouseup',()=>drag=false);
+canvas.addEventListener('mouseleave',()=>drag=false);
+canvas.addEventListener('touchstart',e=>{drag=true;auto=false;px=e.touches[0].clientX;py=e.touches[0].clientY;e.preventDefault();},{passive:false});
+canvas.addEventListener('touchmove',e=>{if(!drag)return;ty+=(e.touches[0].clientX-px)*0.012;tx+=(e.touches[0].clientY-py)*0.012;tx=Math.max(-1.2,Math.min(1.2,tx));px=e.touches[0].clientX;py=e.touches[0].clientY;e.preventDefault();},{passive:false});
+canvas.addEventListener('touchend',()=>drag=false);
+canvas.addEventListener('wheel',e=>{cam.position.z=Math.max(2.5,Math.min(9,cam.position.z+e.deltaY*0.005));e.preventDefault();},{passive:false});
+
+window.addEventListener('resize',()=>{
+  canvas.width=Math.min(window.innerWidth-32,900);
+  canvas.height=Math.round(canvas.width*0.65);
+  renderer.setSize(canvas.width,canvas.height);
+  cam.aspect=canvas.width/canvas.height;
+  cam.updateProjectionMatrix();
+});
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(auto)ty+=0.004;
+  rx+=(tx-rx)*0.08;ry+=(ty-ry)*0.08;
+  mesh.rotation.x=rx;mesh.rotation.y=ry;
+  renderer.render(scene,cam);
+}
+animate();
+</script>
+</body>
+</html>
